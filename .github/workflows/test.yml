@@ -37,15 +37,10 @@ jobs:
       # The worker crate only compiles for wasm32, so it is left out of the
       # host clippy and test steps below.
       - name: Lint host crates
-        # Advisory until the BeautifulRust lint set is burned down; flip back to
-        # `-- -D warnings` once this command is clean.
-        run: cargo clippy -p vagrant-registry-core -p vagrant-registry-server --all-targets
-        continue-on-error: true
+        run: cargo clippy -p vagrant-registry-core -p vagrant-registry-server --all-targets -- -D warnings
 
       - name: Lint the worker for wasm32
-        # Same advisory hold as the host crates above.
-        run: cargo clippy -p vagrant-registry-worker --target wasm32-unknown-unknown
-        continue-on-error: true
+        run: cargo clippy -p vagrant-registry-worker --target wasm32-unknown-unknown -- -D warnings
 
       - name: Test host crates
         run: cargo test -p vagrant-registry-core -p vagrant-registry-server
