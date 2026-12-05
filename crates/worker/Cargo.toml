@@ -11,3 +11,6 @@ crate-type = ["cdylib"]
 [dependencies]
 vagrant-registry-core = { path = "../core" }
 worker.workspace = true
+
+[lints]
+workspace = true
