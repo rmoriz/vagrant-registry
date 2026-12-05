@@ -5,7 +5,7 @@
 //! resulting reply onto the response without interpreting it.
 
 use vagrant_registry_core::http::{Body, Reply, handle, request_path};
-use worker::*;
+use worker::{Context, Env, Request, Response, Result, RouteContext, Router, event};
 
 #[event(fetch)]
 async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {

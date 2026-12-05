@@ -16,9 +16,12 @@ const CHECKSUM_TYPES: [(&str, usize); 5] = [
     ("sha512", 128),
 ];
 
+/// One reason a catalog was rejected, addressed by its JSON field path.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidationError {
+    /// The dotted field path, such as `versions[0].providers[1].url`.
     pub field: String,
+    /// The human-readable failure.
     pub message: String,
 }
 
@@ -85,28 +88,28 @@ pub fn validate(catalog: &Catalog) -> Vec<ValidationError> {
         let mut default_counts: HashMap<&str, usize> = HashMap::new();
 
         for (provider_index, provider) in version.providers.iter().enumerate() {
-            let provider_field = format!("{providers_field}[{provider_index}]");
+            let entry_field = format!("{providers_field}[{provider_index}]");
 
             if !valid_provider_name(&provider.name) {
                 errors.push(error(
-                    format!("{provider_field}.name"),
+                    format!("{entry_field}.name"),
                     "must match [a-z][a-z0-9_]*",
                 ));
             }
 
-            validate_url(&provider.url, &format!("{provider_field}.url"), &mut errors);
-            validate_checksum(provider, &provider_field, &mut errors);
+            validate_url(&provider.url, &format!("{entry_field}.url"), &mut errors);
+            validate_checksum(provider, &entry_field, &mut errors);
 
             if !provider.architecture.is_empty() && !valid_architecture(&provider.architecture) {
                 errors.push(error(
-                    format!("{provider_field}.architecture"),
+                    format!("{entry_field}.architecture"),
                     "must match [A-Za-z0-9_]+",
                 ));
             }
 
             if !seen_identities.insert((provider.name.as_str(), provider.architecture.as_str())) {
                 errors.push(error(
-                    &provider_field,
+                    &entry_field,
                     "duplicate provider name and architecture in this version",
                 ));
             }
@@ -114,7 +117,7 @@ pub fn validate(catalog: &Catalog) -> Vec<ValidationError> {
             if provider.default_architecture == Some(true) {
                 if provider.architecture.is_empty() {
                     errors.push(error(
-                        format!("{provider_field}.default_architecture"),
+                        format!("{entry_field}.default_architecture"),
                         "may only be true when architecture is set",
                     ));
                 } else {
@@ -122,7 +125,7 @@ pub fn validate(catalog: &Catalog) -> Vec<ValidationError> {
                     *count += 1;
                     if *count > 1 {
                         errors.push(error(
-                            format!("{provider_field}.default_architecture"),
+                            format!("{entry_field}.default_architecture"),
                             "more than one default provider for this name",
                         ));
                     }

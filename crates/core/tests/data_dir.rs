@@ -1,3 +1,5 @@
+//! Verifies that the embedded catalog table matches the `data/` directory.
+
 use std::path::PathBuf;
 
 use vagrant_registry_core::catalogs::{CATALOGS, INDEX};

@@ -40,26 +40,48 @@ static METHOD_NOT_ALLOWED_HEADERS: [(&str, &str); 4] = [
     ("allow", "GET, HEAD"),
 ];
 
+/// The payload of a [`Reply`].
 #[derive(Debug, PartialEq, Eq)]
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "the variant set is closed; every adapter must match all of them"
+)]
 pub enum Body {
+    /// No bytes: the `HEAD` form of any reply.
     Empty,
+    /// A static catalog document, borrowed from the embedded table.
     Json(&'static [u8]),
+    /// A rendered index page.
     Html(String),
+    /// A short plain-text message.
     Text(String),
 }
 
+/// A status, header table, and body ready for an adapter to copy.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Reply {
+    /// The HTTP status code.
     pub status: u16,
+    /// The static header table chosen for the body kind.
     pub headers: &'static [(&'static str, &'static str)],
+    /// The payload.
     pub body: Body,
 }
 
+/// What a request path names before the catalog table is consulted.
 #[derive(Debug, PartialEq, Eq)]
+#[expect(
+    clippy::exhaustive_enums,
+    reason = "the variant set is closed; every adapter must match all of them"
+)]
 pub enum Target {
+    /// The HTML index at `/`.
     Index,
+    /// The `/healthz` liveness probe.
     Health,
+    /// A catalog name, which may still be absent from the table.
     Catalog(String),
+    /// A path that names nothing.
     Missing,
 }
 
@@ -102,6 +124,8 @@ pub fn request_path(uri: &str) -> &str {
         .map_or(without_query, |(path, _)| path)
 }
 
+/// Resolves a raw path into a [`Target`], rejecting empty segments and
+/// malformed percent-escapes.
 pub fn parse_target(raw_path: &str) -> Target {
     let path = raw_path.strip_prefix('/').unwrap_or(raw_path);
     let mut segments = Vec::new();
@@ -143,6 +167,7 @@ fn catalog(org: &str, name: &str) -> Target {
     }
 }
 
+/// Returns the embedded document for `name`, or `None` when it is not seeded.
 pub fn lookup(name: &str) -> Option<&'static [u8]> {
     CATALOGS
         .iter()
@@ -172,6 +197,8 @@ fn reply(status: u16, body: Body) -> Reply {
 }
 
 fn index_document() -> String {
+    use std::fmt::Write as _;
+
     let mut entries: Vec<&(&str, &str, usize)> = INDEX.iter().collect();
     entries.sort_by(|left, right| left.0.cmp(right.0));
 
@@ -186,13 +213,14 @@ fn index_document() -> String {
         document.push_str(&html_escape(name));
         document.push_str("</a> — ");
         document.push_str(&html_escape(description));
-        document.push_str(&format!(" ({versions} versions)</li>"));
+        write!(document, " ({versions} versions)</li>").expect("writing to a String cannot fail");
     }
 
     document.push_str("</ul>\n");
     document
 }
 
+/// Answers `method` and `raw_path` with a complete [`Reply`].
 pub fn handle(method: &str, raw_path: &str) -> Reply {
     let target = parse_target(request_path(raw_path));
 
@@ -223,6 +251,7 @@ pub fn handle(method: &str, raw_path: &str) -> Reply {
     reply
 }
 
+/// Escapes the five HTML-significant characters in `s`.
 pub fn html_escape(s: &str) -> String {
     let mut escaped = String::with_capacity(s.len());
 
@@ -513,6 +542,8 @@ mod tests {
 
     #[test]
     fn index_lists_every_catalog_with_escaped_description_and_count() {
+        use std::fmt::Write as _;
+
         let body = html(handle("GET", "/"));
 
         let mut entries: Vec<&(&str, &str, usize)> = INDEX.iter().collect();
@@ -522,13 +553,15 @@ mod tests {
             "<!doctype html><meta charset=\"utf-8\"><title>Vagrant boxes</title><h1>Vagrant boxes</h1><ul>",
         );
         for (name, description, count) in entries {
-            expected.push_str(&format!(
+            write!(
+                expected,
                 "<li><a href=\"/{}\">{}</a> — {} ({} versions)</li>",
                 html_escape(name),
                 html_escape(name),
                 html_escape(description),
                 count
-            ));
+            )
+            .expect("writing to a String cannot fail");
         }
         expected.push_str("</ul>\n");
 

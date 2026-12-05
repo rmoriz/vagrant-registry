@@ -11,9 +11,12 @@ pub const MAX_DOCUMENT_BYTES: usize = 1_048_576;
 /// Largest rendered total across the whole tree accepted by [`load_dir`].
 pub const MAX_TOTAL_BYTES: usize = 16_777_216;
 
+/// One file's failure: its path relative to the loaded root and its errors.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LoadError {
+    /// The file that failed, relative to the loaded root.
     pub file: String,
+    /// Every validation error found in that file.
     pub errors: Vec<ValidationError>,
 }
 
@@ -35,6 +38,12 @@ impl LoadError {
 ///
 /// All failures are collected; a non-empty error list means no catalog was
 /// accepted. Cap checks run on the rendered bytes, per document and in total.
+///
+/// # Errors
+///
+/// Returns every [`LoadError`] found while walking `root`, reading, parsing,
+/// validating, and rendering its files. Unreadable directories and the
+/// per-document and total size caps are reported the same way.
 pub fn load_dir(root: &Path) -> Result<Vec<(String, Catalog)>, Vec<LoadError>> {
     let mut files = Vec::new();
     let mut errors = Vec::new();
@@ -144,6 +153,11 @@ pub fn load_dir(root: &Path) -> Result<Vec<(String, Catalog)>, Vec<LoadError>> {
 
 /// Renders `catalogs` as the Rust source of the `CATALOGS` byte table and the
 /// `INDEX` summary table, both sorted by name.
+///
+/// # Errors
+///
+/// Returns every catalog that fails validation or serialization; no source is
+/// produced unless all of them render.
 pub fn to_table(catalogs: &[(String, Catalog)]) -> Result<String, Vec<LoadError>> {
     let mut sorted: Vec<&(String, Catalog)> = catalogs.iter().collect();
     sorted.sort_by(|left, right| left.0.cmp(&right.0));
@@ -183,7 +197,10 @@ pub fn to_table(catalogs: &[(String, Catalog)]) -> Result<String, Vec<LoadError>
     }
 
     Ok(format!(
-        "pub static CATALOGS: &[(&str, &[u8])] = &[{}];\npub static INDEX: &[(&str, &str, usize)] = &[{}];\n",
+        "/// Every catalog document, sorted by name, as canonical JSON bytes.\n\
+         pub static CATALOGS: &[(&str, &[u8])] = &[{}];\n\
+         /// Per catalog: name, description, and version count, sorted by name.\n\
+         pub static INDEX: &[(&str, &str, usize)] = &[{}];\n",
         literals.join(", "),
         index.join(", ")
     ))
@@ -259,6 +276,8 @@ fn expected_name(file: &str) -> String {
 }
 
 fn escape_bytes(bytes: &[u8]) -> String {
+    use std::fmt::Write as _;
+
     let mut escaped = String::with_capacity(bytes.len());
 
     for &byte in bytes {
@@ -268,8 +287,8 @@ fn escape_bytes(bytes: &[u8]) -> String {
             b'\n' => escaped.push_str("\\n"),
             b'\r' => escaped.push_str("\\r"),
             b'\t' => escaped.push_str("\\t"),
-            0x20..=0x7e => escaped.push(byte as char),
-            _ => escaped.push_str(&format!("\\x{byte:02x}")),
+            0x20..=0x7e => escaped.push(char::from(byte)),
+            _ => write!(escaped, "\\x{byte:02x}").expect("writing to a String cannot fail"),
         }
     }
 
@@ -277,6 +296,8 @@ fn escape_bytes(bytes: &[u8]) -> String {
 }
 
 fn escape_str(text: &str) -> String {
+    use std::fmt::Write as _;
+
     let mut escaped = String::with_capacity(text.len());
 
     for character in text.chars() {
@@ -287,7 +308,8 @@ fn escape_str(text: &str) -> String {
             '\r' => escaped.push_str("\\r"),
             '\t' => escaped.push_str("\\t"),
             character if character.is_control() => {
-                escaped.push_str(&format!("\\u{{{:x}}}", u32::from(character)));
+                write!(escaped, "\\u{{{:x}}}", u32::from(character))
+                    .expect("writing to a String cannot fail");
             }
             character => escaped.push(character),
         }
@@ -655,8 +677,15 @@ mod tests {
 
         let table = to_table(&catalogs).unwrap();
 
-        assert!(table.starts_with("pub static CATALOGS: &[(&str, &[u8])] = &["));
-        assert!(table.contains("\npub static INDEX: &[(&str, &str, usize)] = &["));
+        assert!(table.starts_with("/// Every catalog document"));
+        assert!(
+            table.contains("pub static CATALOGS: &[(&str, &[u8])] = &["),
+            "{table}"
+        );
+        assert!(
+            table.contains("\npub static INDEX: &[(&str, &str, usize)] = &["),
+            "{table}"
+        );
         assert!(table.contains(r#"b"{"#));
         assert!(
             table.find("acme/alpha").unwrap() < table.find("acme/zeta").unwrap(),

@@ -4,6 +4,14 @@
 //! method and path to the runtime-independent core and copies the reply onto
 //! the response without interpreting it.
 
+// The server is a binary: startup failures and the healthcheck status go to the
+// console, since `tracing` has no subscriber yet when either can fail.
+#![expect(
+    clippy::print_stderr,
+    clippy::print_stdout,
+    reason = "a binary reports startup and healthcheck failures to the console"
+)]
+
 use std::io::{BufRead, BufReader, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::process::ExitCode;

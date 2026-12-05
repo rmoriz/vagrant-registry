@@ -1,9 +1,13 @@
 use crate::model::Catalog;
 use crate::validate::{ValidationError, validate};
 
+/// Why a catalog could not be rendered.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum RenderError {
+    /// The catalog failed validation; nothing is rendered.
     Invalid(Vec<ValidationError>),
+    /// Serializing the normalized catalog failed.
     Json(serde_json::Error),
 }
 
@@ -28,6 +32,11 @@ pub fn normalize(catalog: &Catalog) -> Catalog {
 
 /// Renders `catalog` as the canonical registry JSON: two-space pretty output
 /// with a single trailing newline. Invalid catalogs render nothing.
+///
+/// # Errors
+///
+/// Returns [`RenderError::Invalid`] when `catalog` fails validation, or
+/// [`RenderError::Json`] when serialization fails.
 pub fn to_json(catalog: &Catalog) -> Result<String, RenderError> {
     let errors = validate(catalog);
     if !errors.is_empty() {
